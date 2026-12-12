@@ -9,15 +9,21 @@ import kotlinx.serialization.Serializable
 @Serializable
 @Entity
 data class ComicCharacter(
-        @PrimaryKey val id: Int,
+    @PrimaryKey val id: Int = 0,
 
-        @ColumnInfo(name = "name") var name: String = "",
+    @ColumnInfo(name = "name")
+    var name: String? = null,
 
-        @ColumnInfo(name = "gender") var gender: String = "",
+    @ColumnInfo(name = "gender")
+    var gender: String? = null,
 
-        @Json(name = "image")
-        @ColumnInfo(name = "image")
-        var image: Image? = null,
+    @Json(name = "image")
+    @ColumnInfo(name = "image")
+    var image: Image? = null,
 
-        var description: String? = null
+    @ColumnInfo(name = "deck")
+    var deck: String? = null,
+
+    @ColumnInfo(name = "description")
+    var description: String? = null
 )

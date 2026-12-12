@@ -24,7 +24,7 @@ class ComicsOracleHomeViewModel @Inject constructor(
         when (intent) {
             is HomeIntent.SearchCharacter -> {
                 launchCoroutine(getExceptionHandler { e -> handleGetCharacterException(e) }){
-                    comicsOracleHomeCharacterUseCase(intent.searchText).collectLatest { characters ->
+                     comicsOracleHomeCharacterUseCase(intent.searchText).collectLatest { characters ->
                         updateState {
                             copy(isLoading = false, characters = characters, comicVideos = emptyList(), searchType = HomeState.SearchType.CHARACTER)
                         }
