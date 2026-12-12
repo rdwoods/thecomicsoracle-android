@@ -41,7 +41,7 @@ fun ComicsOracleCharacterDetailScreen(
             TopAppBar(
                 title = { 
                     character?.let { 
-                        Text(text = AnnotatedString.fromHtml(it.name)) 
+                        Text(text = AnnotatedString.fromHtml(it.name ?: ""))
                     } ?: Text("Character Detail")
                 },
                 actions = {
@@ -68,7 +68,7 @@ fun ComicsOracleCharacterDetailScreen(
         ) {
             character?.let {
                 Text(
-                    text = AnnotatedString.fromHtml(it.name), 
+                    text = AnnotatedString.fromHtml(it.name ?: ""),
                     style = MaterialTheme.typography.headlineLarge
                 )
                 
