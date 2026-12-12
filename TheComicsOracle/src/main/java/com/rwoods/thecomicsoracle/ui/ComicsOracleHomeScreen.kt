@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -47,10 +48,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.fromHtml
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi
 import com.bumptech.glide.integration.compose.GlideImage
@@ -69,7 +70,7 @@ fun ComicsOracleHomeScreen(
     onVideoClick: (ComicVideo) -> Unit
 ) {
     val state = viewModel.state.collectAsState()
-    var isSearchActive by remember { mutableStateOf(value = false) }
+    var isSearchActive by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
     val focusManager = LocalFocusManager.current
@@ -77,11 +78,21 @@ fun ComicsOracleHomeScreen(
     val pagerState = rememberPagerState(pageCount = { tabs.size })
     val coroutineScope = rememberCoroutineScope()
 
+    val performSearch = {
+        if (searchQuery.isNotEmpty()) {
+            if (pagerState.currentPage == 0) {
+                viewModel.onIntent(HomeIntent.SearchCharacter(searchQuery))
+            } else {
+                viewModel.onIntent(HomeIntent.SearchVideo(searchQuery))
+            }
+            focusManager.clearFocus()
+        }
+    }
+
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             Column {
-                // 1. The Title Bar
                 TopAppBar(
                     title = { Text("The Comics Oracle") },
                     scrollBehavior = scrollBehavior,
@@ -92,17 +103,14 @@ fun ComicsOracleHomeScreen(
                     }
                 )
 
-                // 3. Create the TabRow container
                 PrimaryTabRow(
                     selectedTabIndex = pagerState.currentPage,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    // 4. Iterate over titles to populate individual tabs
                     tabs.forEachIndexed { index, title ->
                         Tab(
                             selected = pagerState.currentPage == index,
                             onClick = {
-                                // Animate or scroll to the chosen pager destination
                                 coroutineScope.launch {
                                     pagerState.animateScrollToPage(index)
                                 }
@@ -134,33 +142,20 @@ fun ComicsOracleHomeScreen(
                                 }
                             },
                             trailingIcon = {
-                                if (searchQuery.isNotEmpty()) {
-                                    IconButton(onClick = { searchQuery = "" }) {
-                                        Icon(Icons.Default.Close, contentDescription = "Clear")
+                                Row {
+                                    if (searchQuery.isNotEmpty()) {
+                                        IconButton(onClick = { searchQuery = "" }) {
+                                            Icon(Icons.Default.Close, contentDescription = "Clear")
+                                        }
+                                    }
+                                    IconButton(onClick = { performSearch() }) {
+                                        Icon(Icons.Default.Search, contentDescription = "Execute Search")
                                     }
                                 }
                             },
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                             keyboardActions = KeyboardActions(
-                                onSearch = {
-                                    if (searchQuery.isNotEmpty()) {
-                                        if (pagerState.currentPage == 0){
-                                            viewModel.onIntent(
-                                                HomeIntent.SearchCharacter(
-                                                    searchQuery
-                                                )
-                                            )
-                                            focusManager.clearFocus()
-                                        } else {
-                                            viewModel.onIntent(
-                                                HomeIntent.SearchVideo(
-                                                    searchQuery
-                                                )
-                                            )
-                                            focusManager.clearFocus()
-                                        }
-                                    }
-                                }
+                                onSearch = { performSearch() }
                             ),
                             singleLine = true
                         )
@@ -170,29 +165,31 @@ fun ComicsOracleHomeScreen(
         }
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize()) {
-
-            // 5. Setup the horizontal pager to display screen content
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
             ) { page ->
-                when {
-                    page == 0 -> {
+                when (page) {
+                    0 -> {
                         when {
                             state.value.isLoading -> {
                                 Box(
-                                    modifier = Modifier.fillMaxSize().padding(padding),
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(padding),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     CircularProgressIndicator()
                                 }
                             }
 
-                            state.value.searchType == HomeState.SearchType.CHARACTER -> {
+                            state.value.characters.isNotEmpty() -> {
                                 LazyColumn(
-                                    modifier = Modifier.fillMaxSize().padding(padding),
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(padding),
                                     contentPadding = PaddingValues(16.dp),
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
@@ -206,23 +203,41 @@ fun ComicsOracleHomeScreen(
                                     }
                                 }
                             }
+
+                            else -> {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(padding),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = if (state.value.searchType == HomeState.SearchType.CHARACTER) "No characters found" else "Search for a character above",
+                                        style = MaterialTheme.typography.bodyLarge
+                                    )
+                                }
+                            }
                         }
                     }
 
-                    page == 1 -> {
+                    1 -> {
                         when {
                             state.value.isLoading -> {
                                 Box(
-                                    modifier = Modifier.fillMaxSize().padding(padding),
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(padding),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     CircularProgressIndicator()
                                 }
                             }
 
-                            state.value.searchType == HomeState.SearchType.VIDEO -> {
+                            state.value.comicVideos.isNotEmpty() -> {
                                 LazyColumn(
-                                    modifier = Modifier.fillMaxSize().padding(padding),
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(padding),
                                     contentPadding = PaddingValues(16.dp),
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
@@ -234,6 +249,20 @@ fun ComicsOracleHomeScreen(
                                             onVideoClick(video)
                                         }
                                     }
+                                }
+                            }
+
+                            else -> {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(padding),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = if (state.value.searchType == HomeState.SearchType.VIDEO) "No videos found" else "Search for a video above",
+                                        style = MaterialTheme.typography.bodyLarge
+                                    )
                                 }
                             }
                         }
@@ -251,7 +280,9 @@ private fun CharacterCard(
     onClick: () -> Unit
 ) {
     ElevatedCard(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
     ) {
         Row(modifier = Modifier.padding(16.dp)) {
             GlideImage(
@@ -264,24 +295,34 @@ private fun CharacterCard(
 
             Spacer(modifier = Modifier.width(16.dp))
 
-            Text(
-                text = AnnotatedString.fromHtml(character.name),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.align(Alignment.CenterVertically)
-            )
+            Column(modifier = Modifier.align(Alignment.CenterVertically)) {
+                Text(
+                    text = AnnotatedString.fromHtml(character.name ?: "Unknown"),
+                    style = MaterialTheme.typography.titleMedium
+                )
+                if (!character.deck.isNullOrEmpty()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = character.deck ?: "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
         }
     }
 }
 
-
-@OptIn(ExperimentalGlideComposeApi::class, ExperimentalTextApi::class)
+@OptIn(ExperimentalGlideComposeApi::class)
 @Composable
 private fun VideoCard(
     comicVideo: ComicVideo,
     onClick: () -> Unit
 ) {
     ElevatedCard(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
     ) {
         Row(modifier = Modifier.padding(16.dp)) {
             GlideImage(

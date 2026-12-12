@@ -33,6 +33,10 @@ tasks.named("preBuild").configure {
     dependsOn("generateGoogleServicesJson")
 }
 
+tasks.matching { it.name.startsWith("process") && it.name.endsWith("GoogleServices") }.configureEach {
+    dependsOn("generateGoogleServicesJson")
+}
+
 android {
     namespace = "com.rwoods.thecomicsoracle"
     compileSdk = 37
