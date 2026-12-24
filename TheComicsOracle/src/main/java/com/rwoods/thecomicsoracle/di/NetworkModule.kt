@@ -1,6 +1,9 @@
 package com.rwoods.thecomicsoracle.di
 
 import android.content.Context
+import com.google.android.gms.tasks.Tasks
+import com.google.firebase.Firebase
+import com.google.firebase.appcheck.appCheck
 import com.rwoods.thecomicsoracle.BuildConfig
 import com.rwoods.thecomicsoracle.data.interceptor.CacheInterceptor
 import com.rwoods.thecomicsoracle.data.service.ComicsOracleApiService
@@ -17,6 +20,7 @@ import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
+import timber.log.Timber
 import java.io.File
 import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
@@ -26,12 +30,27 @@ import javax.inject.Singleton
 object NetworkModule {
 
     private const val TIMEOUT_SECONDS = 30L
+    private const val HEADER_APP_CHECK = "X-Firebase-AppCheck"
+    private val SENSITIVE_QUERY_PARAM_REGEX =
+        Regex("([?&](?:api_key|key|token)=)([^&\\s]+)", RegexOption.IGNORE_CASE)
 
     @Provides
     @Singleton
     fun provideHttpLoggingInterceptor(): HttpLoggingInterceptor {
-        return HttpLoggingInterceptor().apply {
-            level = HttpLoggingInterceptor.Level.HEADERS
+        val logger = object : HttpLoggingInterceptor.Logger {
+            override fun log(message: String) {
+                val redacted = SENSITIVE_QUERY_PARAM_REGEX.replace(message, "$1REDACTED")
+                HttpLoggingInterceptor.Logger.DEFAULT.log(redacted)
+            }
+        }
+        return HttpLoggingInterceptor(logger).apply {
+            redactHeader(HEADER_APP_CHECK)
+            redactHeader("Authorization")
+            level = if (BuildConfig.DEBUG) {
+                HttpLoggingInterceptor.Level.HEADERS
+            } else {
+                HttpLoggingInterceptor.Level.NONE
+            }
         }
     }
 
@@ -40,8 +59,6 @@ object NetworkModule {
     fun provideHeaderInterceptor(): Interceptor {
         return Interceptor { chain ->
             val request = chain.request().newBuilder()
-                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36")
-                .header("Referer", "https://comicvine.gamespot.com/")
                 .header("Accept", "application/json")
                 .build()
             chain.proceed(request)
@@ -74,13 +91,17 @@ object NetworkModule {
         return OkHttpClient.Builder()
             .cache(cache)
             .addInterceptor { chain ->
-                val appApiKey = BuildConfig.COMICS_VINE_API_KEY
-
-                val url = chain.request().url.newBuilder()
-                    .addQueryParameter("api_key", appApiKey)
-                    .addQueryParameter("format", "json")
-                    .build()
-                chain.proceed(chain.request().newBuilder().url(url).build())
+                val requestBuilder = chain.request().newBuilder()
+                val appCheckToken = try {
+                    Tasks.await(Firebase.appCheck.getAppCheckToken(false)).token
+                } catch (e: Exception) {
+                    Timber.w(e, "Failed to retrieve Firebase App Check token")
+                    null
+                }
+                if (!appCheckToken.isNullOrBlank()) {
+                    requestBuilder.header(HEADER_APP_CHECK, appCheckToken)
+                }
+                chain.proceed(requestBuilder.build())
             }
             .addInterceptor(headerInterceptor)
             .addInterceptor(loggingInterceptor)
@@ -95,7 +116,7 @@ object NetworkModule {
     @Singleton
     fun provideRetrofit(moshi: Moshi, okHttpClient: OkHttpClient): Retrofit {
         return Retrofit.Builder()
-            .baseUrl("https://comicvine.gamespot.com/api/")
+            .baseUrl(BuildConfig.BASE_URL)
             .client(okHttpClient)
             .addConverterFactory(MoshiConverterFactory.create(moshi).asLenient())
             .build()
