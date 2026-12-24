@@ -50,28 +50,17 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    val comicsVineApiKey = try {
-        val process = ProcessBuilder("gcloud", "secrets", "versions", "access", "latest", "--secret=COMICS_VINE_API_KEY")
-            .redirectErrorStream(true)
-            .start()
-        val output = process.inputStream.bufferedReader().readText().trim()
-        val exitCode = process.waitFor()
-        if (exitCode == 0 && output.isNotEmpty()) {
-            output.removeSurrounding("\"").removeSurrounding("'")
-        } else {
-            project.findProperty("ComicsVineApiKey")?.toString()?.removeSurrounding("\"") ?: ""
-        }
-    } catch (_: Exception) {
-        project.findProperty("ComicsVineApiKey")?.toString()?.removeSurrounding("\"") ?: ""
-    }
-
     defaultConfig {
         applicationId = "com.rwoods.thecomicsoracle"
         minSdk = 23
         targetSdk = 34
         versionCode = 1
         versionName = "1.0"
-        buildConfigField("String", "COMICS_VINE_API_KEY", "\"$comicsVineApiKey\"")
+        buildConfigField(
+            "String",
+            "BASE_URL",
+            "\"https://us-central1-thecomicsoracle.cloudfunctions.net/comicvineproxy/\""
+        )
     }
 
     buildTypes {
@@ -80,12 +69,10 @@ android {
             isShrinkResources = true
             isDebuggable = false
             applicationIdSuffix = ".release"
-            buildConfigField("String", "BASE_URL", "\"https://comicvine.gamespot.com/api/\"")
             setProguardFiles(listOf(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"))
         }
 
         getByName("debug") {
-            buildConfigField("String", "BASE_URL", "\"https://comicvine.gamespot.com/api/\"")
             applicationIdSuffix = ".debug"
         }
 
@@ -93,6 +80,12 @@ android {
             initWith(getByName("debug"))
             applicationIdSuffix = ".jnidebug"
             isJniDebuggable = true
+        }
+    }
+
+    sourceSets {
+        getByName("jnidebug") {
+            java.directories.add("src/debug/java")
         }
     }
     flavorDimensions += listOf("density")
@@ -183,6 +176,11 @@ dependencies {
 
     // Add the Firebase SDK for Crashlytics.
     implementation(libs.firebase.crashlytics)
+
+    // Firebase App Check
+    implementation(libs.firebase.appcheck.playintegrity)
+    debugImplementation(libs.firebase.appcheck.debug)
+    add("jnidebugImplementation", libs.firebase.appcheck.debug)
 
     // Timber
     implementation(libs.timber)
